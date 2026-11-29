@@ -1,12 +1,20 @@
 package rs.magacin.tests.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Duration;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.extension.TestWatcher;
 import org.openqa.selenium.By;
+import org.openqa.selenium.OutputType;
+import org.openqa.selenium.TakesScreenshot;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
@@ -26,6 +34,30 @@ import rs.magacin.tests.ui.pages.LoginPage;
 public abstract class BaseUiTest {
 
     protected WebDriver driver;
+
+    /**
+     * Kada UI test padne, sacuva snimak ekrana u target/screenshots.
+     * U GitHub Actions se ti snimci postavljaju kao artefakt, pa se vidi sta je test video.
+     */
+    @RegisterExtension
+    final TestWatcher screenshotOnFailure = new TestWatcher() {
+        @Override
+        public void testFailed(ExtensionContext context, Throwable cause) {
+            if (driver == null) {
+                return;
+            }
+            try {
+                Path dir = Paths.get("target", "screenshots");
+                Files.createDirectories(dir);
+                String name = context.getRequiredTestClass().getSimpleName() + "_"
+                        + context.getRequiredTestMethod().getName() + ".png";
+                byte[] png = ((TakesScreenshot) driver).getScreenshotAs(OutputType.BYTES);
+                Files.write(dir.resolve(name), png);
+            } catch (Exception e) {
+                System.err.println("Snimak ekrana nije sacuvan: " + e.getMessage());
+            }
+        }
+    };
 
     @BeforeAll
     void startBrowser() {

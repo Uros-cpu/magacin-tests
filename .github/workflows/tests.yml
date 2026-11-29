@@ -1,0 +1,103 @@
+name: Testovi
+
+# Pokrece se na svaki push i pull request, a moze i rucno (kartica Actions -> Run workflow)
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write   # potrebno za izvestaj o testovima
+
+jobs:
+  testovi:
+    name: Selenium + API testovi
+    runs-on: ubuntu-latest
+
+    # MySQL baza za aplikaciju; prazna root lozinka odgovara config.php iz aplikacije
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Preuzimanje testova
+        uses: actions/checkout@v4
+
+      - name: Preuzimanje aplikacije Magacin
+        uses: actions/checkout@v4
+        with:
+          repository: Uros-cpu/magacin-php
+          path: www/magacin
+
+      - name: PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Kreiranje baze i test korisnika
+        run: |
+          mysql -h 127.0.0.1 -u root < www/magacin/database/schema.sql
+          mysql -h 127.0.0.1 -u root < sql/test-data.sql
+          mysql -h 127.0.0.1 -u root -e "SELECT username, uloga FROM magacin.korisnici;"
+
+      - name: Pokretanje PHP servera
+        env:
+          # vise PHP procesa, da bi test istovremenih izdavanja zaista slao paralelne zahteve
+          PHP_CLI_SERVER_WORKERS: 4
+        run: |
+          php -S 127.0.0.1:8080 -t www ci/router.php > php-server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -s -o /dev/null http://127.0.0.1:8080/magacin/login.php; then
+              echo "Server radi"; exit 0
+            fi
+            sleep 1
+          done
+          echo "Server se nije pokrenuo"; cat php-server.log; exit 1
+
+      - name: Pokretanje testova
+        run: mvn -B test -DbaseUrl=http://127.0.0.1:8080/magacin -Dheadless=true
+
+      - name: Izvestaj o testovima
+        if: always()
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: target/surefire-reports/TEST-*.xml
+          detailed_summary: true
+          include_passed: true
+
+      - name: Log PHP servera (kad nesto padne)
+        if: failure()
+        run: cat php-server.log
+
+      - name: Snimci ekrana palih UI testova
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: target/screenshots/
+          if-no-files-found: ignore
+
+      - name: Surefire izvestaji
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
