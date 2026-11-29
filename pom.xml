@@ -34,11 +34,19 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- REST Assured za testove API-ja (koristicemo u kasnijem koraku) -->
+        <!-- REST Assured za testove API-ja -->
         <dependency>
             <groupId>io.rest-assured</groupId>
             <artifactId>rest-assured</artifactId>
             <version>${restassured.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Jackson: REST Assured preko njega pretvara Map u JSON telo zahteva -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>2.18.1</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
